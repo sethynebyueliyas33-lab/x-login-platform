@@ -16,11 +16,24 @@ jobs:
           python-version: "3.12"
 
       - name: Compile all Python files
-        run: python3 -m py_compile egress/*.py browser/*.py
+        run: |
+          shopt -s nullglob
+          files=(egress/*.py browser/*.py)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no Python files found, skipping"
+            exit 0
+          fi
+          python3 -m py_compile "${files[@]}"
 
       - name: Syntax-check all shell scripts
         run: |
-          for f in egress/*.sh scripts/*.sh; do
+          shopt -s nullglob
+          files=(egress/*.sh scripts/*.sh)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no shell scripts found, skipping"
+            exit 0
+          fi
+          for f in "${files[@]}"; do
             bash -n "$f"
           done
 
