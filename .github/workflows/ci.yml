@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile all Python files
+        run: python3 -m py_compile egress/*.py browser/*.py
+
+      - name: Syntax-check all shell scripts
+        run: |
+          for f in egress/*.sh scripts/*.sh; do
+            bash -n "$f"
+          done
+
+      - name: Validate config template JSON
+        run: python3 -m json.tool config/config.example.json > /dev/null
+
+      - name: .gitignore must block secret filenames
+        run: |
+          for name in .proxy-env .env config/config.json config/cookies.json \
+                      config/storage_state.json backups/cookies-20261209-0000.json \
+                      failover-state.json results.jsonl smoke_test.png; do
+            git check-ignore -q "$name" || { echo "NOT IGNORED: $name"; exit 1; }
+          done
+          echo "all secret filenames ignored"
