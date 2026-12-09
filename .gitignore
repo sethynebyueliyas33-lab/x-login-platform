@@ -1,0 +1,38 @@
+# Credentials, session state, runtime outputs — never committed.
+# If a file below ever shows up in `git status`, stop and check: it means a
+# real secret is one `git add` away from public.
+
+# proxy credentials + filled-in config
+.proxy-env
+.env
+config/config.json
+config/cookies.json
+config/storage_state.json
+
+# session files anywhere in the tree
+**/cookies*.json
+**/storage_state*.json
+**/cookies*.bak
+backups/
+*.bak
+
+# login-platform state + logs
+failover-state.json
+*.log
+*.jsonl
+results.jsonl
+
+# browser outputs (screenshots, analytics dumps)
+*.png
+analytics_*
+smoke_*
+out/
+
+# python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# OS
+.DS_Store
