@@ -1,0 +1,11 @@
+# Dependabot: keep GitHub Actions used by CI up to date.
+# Weekly checks only; no dependency updates for code (this repo has no
+# Python/package dependencies by design).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
