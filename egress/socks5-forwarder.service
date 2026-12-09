@@ -1,0 +1,27 @@
+# systemd unit for the SOCKS5 forwarder (template).
+# __INSTALL_DIR__ is filled in by egress/install-service.sh at install time
+# with the absolute path of this checkout's egress/ directory, so the unit
+# always points at the real scripts. Do not edit the installed copy in
+# /etc/systemd/system/ by hand — edit this file and re-run install-service.sh.
+# Keep this file in the repo (it survives environment replacement); /etc does not.
+[Unit]
+Description=X residential egress SOCKS5 forwarder (127.0.0.1:1080)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=__INSTALL_DIR__
+ExecStart=/usr/bin/python3 -u __INSTALL_DIR__/socks5_forward.py
+StandardOutput=append:__INSTALL_DIR__/forwarder.log
+StandardError=append:__INSTALL_DIR__/forwarder.log
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target
