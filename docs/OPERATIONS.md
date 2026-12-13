@@ -128,3 +128,25 @@ anything up.
   one retry after 60 s; if it still fails, record "unclear", do not
   declare the session broken.
 - Never print or log a credential value, token, or real exit IP.
+
+## Egress updates (2026-12-12)
+
+Field lessons from a week of high-intensity daily use; each row is
+error → root cause → fix → verified result.
+
+| Symptom | Root cause | Fix | Verified |
+|---|---|---|---|
+| Preferred route probes green but posting feels slow / flaky | Default datacenter egress is shared and jittery | Promote the Taiwan residential SOCKS5 route to first choice (`socks5h`, remote DNS); default egress becomes fallback | Posting/reads stable on residential exit; failover still probes all routes every 10 min |
+| Whole host egress down (every probe 000), clients dead though sessions fine | Single upstream for the forwarder chain | Chain through a self-hosted relay tunnel (SSH SOCKS) as an alternate upstream for the residential forwarder; relay-first, host-egress fallback | Host egress outage no longer takes the login platform down; probes recover without touching login state |
+| Backup residential exit silently stale after rotation | Candidate address was hard-coded in config | Read the current candidate file at runtime on every probe/switch; never bake the address into config or docs | Rotating the backup node requires zero config edits; failover picks the new candidate within one cycle |
+| Search/API suddenly returns verification wall on a healthy residential exit | Platform risk control flags by subnet/ASN range, not by single IP; rotating the last octet does nothing | Rotate to a different region/ASN, not just a new address in the same range; if several regions still wall, suspect the session itself and stop rotating | Cross-region rotation restored service in ~minutes (same-range rotation did not); session-level flags need a fresh login, not more IPs |
+
+Rules that came out of this:
+
+- Never print or log a real exit IP, candidate address, or credential;
+  docs and configs carry placeholders only.
+- A verification wall is a stop signal for that route, not a retry
+  signal: switch route or region, cool down, and never burn the
+  session with write attempts to "test" it.
+- Repository maintenance follows daily use: new field findings land
+  as docs/code updates the same day, not in a later batch.
