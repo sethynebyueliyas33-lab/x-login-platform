@@ -14,10 +14,13 @@ Rules (fixed 2026-12-09, proven live the same day):
   then immediately verifies the new route with a real read (timeline).
 - Failback: when off the primary route and the primary has been healthy
   for 3 straight rounds, switch back automatically.
-- Before using the residential route, confirm the local forwarder is
-  listening on 127.0.0.1:1080; if dead, restart its systemd service, and
-  if that fails reinstall the service; if that fails, skip the route
-  for this round.
+- Every round (not only when switching), confirm the local forwarder is
+  listening on 127.0.0.1:1080 and still managed by its systemd service;
+  an unmanaged listener (unit wiped by an environment replacement) is
+  migrated back under systemd, a dead one is restarted/reinstalled, and
+  a detached fallback process is the last resort. Checking only at
+  switch time let a dead forwarder silently disable the backup route
+  while the current route stayed healthy (field fix 2026-12-12).
 - The backup proxy address is read fresh from a candidate file every
   round, never hardcoded; credential material (token subdomains, auth
   values) never enters logs — only a token-free label.
@@ -171,28 +174,82 @@ class Failover:
         except OSError:
             return False
 
-    def ensure_forwarder(self):
-        """Confirm the forwarder is alive before using the residential route.
+    def _service_active(self):
+        try:
+            r = subprocess.run(["systemctl", "is-active", self.cfg["service_name"]],
+                               capture_output=True, text=True, timeout=15)
+            return r.stdout.strip() == "active"
+        except Exception:
+            return False
 
-        Returns True = usable, False = skip the route this round.
-        """
-        if self.forwarder_alive():
-            return True
-        svc = self.cfg["service_name"]
-        self.log(f"FORWARDER {self.cfg['forwarder']['port']} not listening, systemctl restart {svc}")
-        subprocess.run(["systemctl", "restart", svc], capture_output=True, timeout=60)
-        time.sleep(3)
-        if self.forwarder_alive():
-            self.log("FORWARDER recovered after restart")
-            return True
-        self.log("FORWARDER still down after restart, reinstalling via install-service.sh")
-        r = subprocess.run([self.cfg["install_script"]], capture_output=True, text=True, timeout=120)
-        time.sleep(2)
-        if self.forwarder_alive():
-            self.log("FORWARDER recovered after reinstall")
-            return True
-        self.log(f"FORWARDER reinstall failed (install exit={r.returncode}), skipping residential route this round")
+    def _kill_unmanaged_listener(self):
+        """Kill only the exact PID listening on the forwarder port, and
+        only after verifying its cmdline is the forwarder script.
+        Never pattern-kill."""
+        fw = self.cfg["forwarder"]
+        try:
+            r = subprocess.run(["ss", "-ltnp"], capture_output=True, text=True, timeout=15)
+            for line in r.stdout.splitlines():
+                if f"{fw['host']}:{fw['port']}" in line and "pid=" in line:
+                    pid = int(line.split("pid=")[1].split(",")[0])
+                    with open(f"/proc/{pid}/cmdline", "rb") as f:
+                        cmd = f.read().decode(errors="ignore")
+                    if "socks5_forward.py" in cmd:
+                        self.log(f"FORWARDER port {fw['port']} held by unmanaged "
+                                 f"pid={pid}, stopping it to migrate back to systemd")
+                        os.kill(pid, 15)
+                        time.sleep(2)
+                        return True
+        except Exception as e:
+            self.log(f"FORWARDER unmanaged-listener cleanup failed: {type(e).__name__}")
         return False
+
+    def ensure_forwarder(self):
+        """Confirm the forwarder is alive AND systemd-managed, every round.
+
+        Returns True = usable, False = skip the residential route.
+        """
+        svc = self.cfg["service_name"]
+        unit_path = os.path.join("/etc/systemd/system", svc)
+        unit_exists = os.path.exists(unit_path)
+        if self.forwarder_alive() and unit_exists and self._service_active():
+            return True
+        if self.forwarder_alive():
+            # Alive but unmanaged: environment replacement wiped /etc and
+            # something relaunched it detached. Migrate back under systemd
+            # so the next replacement does not silently kill the backup.
+            self.log("FORWARDER alive but unit missing/service inactive, "
+                     "migrating back to systemd")
+            self._kill_unmanaged_listener()
+        if not self.forwarder_alive():
+            if unit_exists:
+                self.log(f"FORWARDER {self.cfg['forwarder']['port']} not listening, "
+                         f"systemctl restart {svc}")
+                subprocess.run(["systemctl", "restart", svc],
+                               capture_output=True, timeout=60)
+                time.sleep(3)
+            if not self.forwarder_alive():
+                self.log("FORWARDER still down, reinstalling via install-service.sh")
+                r = subprocess.run([self.cfg["install_script"]],
+                                   capture_output=True, text=True, timeout=120)
+                time.sleep(2)
+                if not self.forwarder_alive():
+                    self.log(f"FORWARDER reinstall failed (install exit={r.returncode}), "
+                             "detached fallback launch")
+                    try:
+                        with open(os.path.join(HERE, "forwarder.log"), "ab") as lf:
+                            subprocess.Popen(
+                                ["python3", "-u", os.path.join(HERE, "socks5_forward.py")],
+                                cwd=HERE, stdout=lf, stderr=lf,
+                                start_new_session=True, close_fds=True)
+                        time.sleep(3)
+                    except Exception as e:
+                        self.log(f"FORWARDER fallback launch failed: {type(e).__name__}")
+        ok = self.forwarder_alive()
+        self.log(f"FORWARDER ensure result: {'listening' if ok else 'still down'} "
+                 f"unit={'present' if os.path.exists(unit_path) else 'missing'} "
+                 f"service={'active' if self._service_active() else 'inactive'}")
+        return ok
 
     def probe_route(self, route):
         """Probe one route: each probe URL once. Returns (ok, detail)."""
@@ -341,6 +398,10 @@ class Failover:
         cfg = self.read_config()
         current = self.current_route_from_config(cfg)
         self.log(f"ROUND start current={current}" + (f" force={force_route}" if force_route else ""))
+
+        # Forwarder self-heal runs every round, not only on switch:
+        # otherwise a dead backup stays invisible while current is healthy.
+        self.ensure_forwarder()
 
         if force_route:
             target = force_route
