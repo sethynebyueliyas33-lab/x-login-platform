@@ -242,3 +242,39 @@ func TestLoadEnv(t *testing.T) {
 		t.Fatalf("env %v", env)
 	}
 }
+
+// Upstream that accepts TCP but never speaks SOCKS5: the handshake
+// deadline must fire and the client connection must close silently,
+// same as the Python version's 30s create_connection timeout.
+func TestUpstreamHandshakeTimeoutCloses(t *testing.T) {
+	stall, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stall.Close()
+	go func() {
+		for {
+			c, err := stall.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close() // hold open, never reply
+		}
+	}()
+
+	old := upstreamTimeout
+	upstreamTimeout = 300 * time.Millisecond
+	defer func() { upstreamTimeout = old }()
+
+	up := &fakeUpstream{ln: stall}
+	addr, _ := startForwarder(t, up)
+	start := time.Now()
+	c := socksConnect(t, addr, []byte{5, 1, 0, 1, 127, 0, 0, 1, 0, 80})
+	defer c.Close()
+	if _, err := recvExact(c, 10); err == nil {
+		t.Fatal("expected silent close on upstream handshake timeout")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("close took %v, deadline not enforced", elapsed)
+	}
+}
