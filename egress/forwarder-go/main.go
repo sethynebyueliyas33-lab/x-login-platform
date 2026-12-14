@@ -111,8 +111,12 @@ func recvExact(c net.Conn, n int) ([]byte, error) {
 // user/pass auth, then issues CONNECT to the target. addrBytes is the
 // raw address field as received from the client (domain names keep
 // their length prefix), forwarded untouched like the Python version.
+// upstreamTimeout bounds upstream dial + handshake, matching the
+// Python create_connection(timeout=30). A var so tests can shrink it.
+var upstreamTimeout = 30 * time.Second
+
 func (cfg config) upstreamConnect(atyp byte, addrBytes []byte, port uint16) (net.Conn, error) {
-	d := net.Dialer{Timeout: 30 * time.Second}
+	d := net.Dialer{Timeout: upstreamTimeout}
 	s, err := d.Dial("tcp", net.JoinHostPort(cfg.upHost, strconv.Itoa(cfg.upPort)))
 	if err != nil {
 		return nil, err
@@ -122,7 +126,7 @@ func (cfg config) upstreamConnect(atyp byte, addrBytes []byte, port uint16) (net
 		return nil, err
 	}
 	// Python: create_connection(timeout=30) covers connect + handshake.
-	s.SetDeadline(time.Now().Add(30 * time.Second))
+	s.SetDeadline(time.Now().Add(upstreamTimeout))
 
 	if _, err := s.Write([]byte{0x05, 0x01, 0x02}); err != nil { // v5, 1 method: user/pass
 		return fail(err)

@@ -64,3 +64,42 @@ curl -x socks5h://127.0.0.1:1080 https://example.com -o /dev/null -w '%{http_cod
 
 Cutover (pointing the systemd unit at the binary) is a separate,
 deliberate step after the soak — not part of this change.
+
+## Usage
+
+Configuration comes from the same env file the Python forwarder reads,
+so both can run side by side off one file:
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `PROXY_ENV_FILE` | path to the env file with upstream settings | `.proxy-env` next to the binary |
+| `PROXY_HOST` / `PROXY_PORT` | upstream SOCKS5 endpoint (in env file) | required |
+| `PROXY_USER` / `PROXY_PASS` | upstream credentials (in env file, never logged) | required |
+| `LISTEN_HOST` | local bind address | `127.0.0.1` |
+| `LISTEN_PORT` | local SOCKS5 port | `1080` |
+
+Clients connect with no auth and should use `socks5h://` so DNS
+resolves at the upstream, exactly as with the Python version:
+
+```bash
+curl -x socks5h://127.0.0.1:1082 https://example.com -I
+```
+
+## Switching from the Python version (checklist, not done yet)
+
+The Python forwarder on 1080 is still the deployed one. Cutover is a
+separate deliberate step; the safe order is:
+
+1. Build the binary and soak it on a spare port (1082) off the same
+   env file — see "Run" above.
+2. Compare both ports on the same targets: status code, exit IP,
+   latency. They must agree; the equivalence contract above is the
+   reference for any byte-level difference.
+3. Watch the soak through at least one upstream rotation (the env
+   file changes under it) and one long-lived connection.
+4. Only then point the systemd unit at the binary, keeping the
+   Python unit file around for instant rollback.
+5. Rollback is swapping the unit back — no config format changed,
+   so nothing else moves.
+
+Until step 4 happens, nothing in production depends on this binary.
