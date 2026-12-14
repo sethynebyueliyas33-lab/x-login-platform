@@ -176,6 +176,9 @@ LICENSE                    MIT
 egress/
   failover-check.py        route probing, switching, verification, rollback
   socks5_forward.py        loopback no-auth SOCKS5 → upstream auth SOCKS5
+  forwarder-go/            Go implementation of the forwarder (same wire
+                           behaviour, single static binary; Python version
+                           stays deployed until the Go one has soaked)
   socks5-forwarder.service systemd unit template (__INSTALL_DIR__ filled at install)
   install-service.sh       install / reinstall the service (root, idempotent)
 browser/
