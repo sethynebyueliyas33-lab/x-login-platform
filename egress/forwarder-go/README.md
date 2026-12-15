@@ -98,7 +98,12 @@ separate deliberate step; the safe order is:
 3. Watch the soak through at least one upstream rotation (the env
    file changes under it) and one long-lived connection.
 4. Only then point the systemd unit at the binary, keeping the
-   Python unit file around for instant rollback.
+   Python unit file around for instant rollback. The unit must set
+   `PROXY_ENV_FILE` to the real env file (e.g.
+   `Environment=PROXY_ENV_FILE=/path/to/egress/.proxy-env`): the
+   binary defaults to `.proxy-env` next to itself, and when it lives
+   in `egress/forwarder-go/` that is not where the env file is, so
+   without the variable it exits at startup.
 5. Rollback is swapping the unit back — no config format changed,
    so nothing else moves.
 

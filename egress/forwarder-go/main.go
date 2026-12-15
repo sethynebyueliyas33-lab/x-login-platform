@@ -274,15 +274,33 @@ func relay(src, dst net.Conn) {
 	}
 }
 
+// acceptSleep is a var so tests can observe the backoff without waiting.
+var acceptSleep = time.Sleep
+
 func serve(cfg config, ln net.Listener) error {
+	var tempDelay time.Duration // how long to sleep on accept failure
 	for {
 		client, err := ln.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
+			// A persistent accept error (EMFILE/ENFILE when the fd
+			// table is full, say) must not spin the loop at full CPU:
+			// back off exponentially, 5ms doubling to a 1s cap, the
+			// same shape net/http uses. A successful accept resets it.
+			if tempDelay == 0 {
+				tempDelay = 5 * time.Millisecond
+			} else {
+				tempDelay *= 2
+			}
+			if tempDelay > time.Second {
+				tempDelay = time.Second
+			}
+			acceptSleep(tempDelay)
 			continue
 		}
+		tempDelay = 0
 		go cfg.handle(client)
 	}
 }
