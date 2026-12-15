@@ -48,3 +48,15 @@ jobs:
             git check-ignore -q "$name" || { echo "NOT IGNORED: $name"; exit 1; }
           done
           echo "all secret filenames ignored"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Go vet + unit tests (all modules)
+        run: |
+          for d in egress/forwarder-go egress/failover-decide-go scripts/keepalive-decide-go; do
+            echo "== $d"
+            (cd "$d" && go vet ./... && go test ./... && go build -o /tmp/"$(basename "$d")" .)
+          done
