@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -276,5 +277,46 @@ func TestUpstreamHandshakeTimeoutCloses(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Fatalf("close took %v, deadline not enforced", elapsed)
+	}
+}
+
+// flakyListener fails Accept with a persistent-style error a fixed
+// number of times, then reports closed.
+type flakyListener struct{ fails int }
+
+func (l *flakyListener) Accept() (net.Conn, error) {
+	if l.fails > 0 {
+		l.fails--
+		return nil, errors.New("accept: too many open files")
+	}
+	return nil, net.ErrClosed
+}
+func (l *flakyListener) Close() error   { return nil }
+func (l *flakyListener) Addr() net.Addr { return nil }
+
+// Persistent accept errors (EMFILE) must back off exponentially
+// instead of spinning: 5ms, 10ms, 20ms, ... capped at 1s.
+func TestServeBacksOffOnAcceptError(t *testing.T) {
+	var delays []time.Duration
+	old := acceptSleep
+	acceptSleep = func(d time.Duration) { delays = append(delays, d) }
+	defer func() { acceptSleep = old }()
+
+	if err := serve(config{}, &flakyListener{fails: 10}); err != nil {
+		t.Fatal(err)
+	}
+	want := []time.Duration{
+		5 * time.Millisecond, 10 * time.Millisecond, 20 * time.Millisecond,
+		40 * time.Millisecond, 80 * time.Millisecond, 160 * time.Millisecond,
+		320 * time.Millisecond, 640 * time.Millisecond,
+		time.Second, time.Second,
+	}
+	if len(delays) != len(want) {
+		t.Fatalf("delays %v, want %v", delays, want)
+	}
+	for i := range want {
+		if delays[i] != want[i] {
+			t.Fatalf("delays %v, want %v", delays, want)
+		}
 	}
 }
