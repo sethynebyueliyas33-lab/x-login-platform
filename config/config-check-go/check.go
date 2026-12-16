@@ -74,7 +74,10 @@ func ValidateConfig(data []byte) []Issue {
 		}
 	}
 
-	// route_order: non-empty, unique, non-empty strings.
+	// route_order: non-empty, unique, supported routes only, and must
+	// include "default" (failover-check.py handles default/taiwan/ur
+	// and reads health["default"] unconditionally).
+	supportedRoutes := map[string]bool{"default": true, "taiwan": true, "ur": true}
 	var order []string
 	rawOrder, ok := root["route_order"].([]any)
 	if !ok || len(rawOrder) == 0 {
@@ -92,7 +95,13 @@ func ValidateConfig(data []byte) []Issue {
 				continue
 			}
 			seen[s] = true
+			if !supportedRoutes[s] {
+				issues = append(issues, errIssue("route_order", "unsupported route "+s))
+			}
 			order = append(order, s)
+		}
+		if len(order) > 0 && !seen["default"] {
+			issues = append(issues, errIssue("route_order", "must include default"))
 		}
 	}
 
@@ -150,16 +159,19 @@ func ValidateConfig(data []byte) []Issue {
 		if !isObj {
 			issues = append(issues, errIssue("forwarder", "must be an object"))
 		} else {
-			if p, has := fwm["port"]; has {
-				n, isNum := p.(float64)
-				if !isNum || n != float64(int64(n)) || n < 1 || n > 65535 {
-					issues = append(issues, errIssue("forwarder.port", "must be an integer 1-65535"))
-				}
+			// Runtime dereferences both fields; a present-but-partial
+			// forwarder object crashes instead of using defaults.
+			p, hasPort := fwm["port"]
+			if !hasPort {
+				issues = append(issues, errIssue("forwarder.port", "missing"))
+			} else if n, isNum := p.(float64); !isNum || n != float64(int64(n)) || n < 1 || n > 65535 {
+				issues = append(issues, errIssue("forwarder.port", "must be an integer 1-65535"))
 			}
-			if h, has := fwm["host"]; has {
-				if s, isStr := h.(string); !isStr || s == "" {
-					issues = append(issues, errIssue("forwarder.host", "must be a non-empty string"))
-				}
+			h, hasHost := fwm["host"]
+			if !hasHost {
+				issues = append(issues, errIssue("forwarder.host", "missing"))
+			} else if s, isStr := h.(string); !isStr || s == "" {
+				issues = append(issues, errIssue("forwarder.host", "must be a non-empty string"))
 			}
 		}
 	}
@@ -167,14 +179,18 @@ func ValidateConfig(data []byte) []Issue {
 	for _, k := range placeholderStringKeys {
 		v, present := root[k]
 		if !present {
+			// failover-check.py indexes both unconditionally at
+			// startup; missing means a KeyError crash, not a default.
 			if k == "candidate_path" || k == "xcli_dir" {
-				issues = append(issues, warnIssue(k, "missing"))
+				issues = append(issues, errIssue(k, "missing"))
 			}
 			continue
 		}
 		s, isStr := v.(string)
 		if !isStr {
 			issues = append(issues, errIssue(k, "must be a string"))
+		} else if s == "" && (k == "candidate_path" || k == "xcli_dir") {
+			issues = append(issues, errIssue(k, "must be a non-empty string"))
 		} else if isPlaceholder(s) {
 			issues = append(issues, warnIssue(k, "placeholder not filled"))
 		}

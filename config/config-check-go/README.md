@@ -14,12 +14,16 @@ parsing and table tests instead of another inline `python3 -c`.
 
 Config (`*.json`):
 
-- `route_order` non-empty, unique; `routes` covers every ordered
-  route (extras warn)
+- `route_order` non-empty, unique, supported routes only
+  (`default`/`taiwan`/`ur`) and must include `default`; `routes`
+  covers every ordered route (extras warn)
+- `candidate_path` and `xcli_dir` present and non-empty (the runtime
+  indexes both unconditionally, so missing is an error, not a warn)
 - `probe_urls` non-empty, all `https://` with a host
 - `probe_timeout`, `cooldown_seconds`, `fail_strike_to_switch`,
   `default_ok_streak_to_failback` positive numbers (missing warns)
-- `forwarder.port` integer 1–65535, `forwarder.host` non-empty
+- `forwarder`, when present, must carry both `host` (non-empty) and
+  `port` (integer 1–65535); a partial object errors
 - `<...>` placeholders left in path fields warn; unknown top-level
   keys warn
 
