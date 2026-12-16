@@ -43,19 +43,25 @@ func TestValidateConfigValid(t *testing.T) {
 
 func TestValidateConfigErrors(t *testing.T) {
 	cases := map[string]string{
-		"not json":        `{`,
-		"array root":      `[]`,
-		"empty order":     `{"route_order": [], "routes": {}, "probe_urls": ["https://x.com"]}`,
-		"dup route":       `{"route_order": ["a","a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"]}`,
-		"missing route":   `{"route_order": ["a","b"], "routes": {"a":{}}, "probe_urls": ["https://x.com"]}`,
-		"http probe":      `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["http://x.com"]}`,
-		"no probe urls":   `{"route_order": ["a"], "routes": {"a":{}}}`,
-		"zero cooldown":   `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "cooldown_seconds": 0}`,
-		"string timeout":  `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "probe_timeout": "15"}`,
-		"port too big":    `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "forwarder": {"port": 70000}}`,
-		"port fractional": `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "forwarder": {"port": 1080.5}}`,
-		"empty host":      `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "forwarder": {"host": ""}}`,
-		"numeric path":    `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "xcli_dir": 42}`,
+		"not json":          `{`,
+		"array root":        `[]`,
+		"empty order":       `{"route_order": [], "routes": {}, "probe_urls": ["https://x.com"]}`,
+		"dup route":         `{"route_order": ["a","a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"]}`,
+		"missing route":     `{"route_order": ["a","b"], "routes": {"a":{}}, "probe_urls": ["https://x.com"]}`,
+		"http probe":        `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["http://x.com"]}`,
+		"no probe urls":     `{"route_order": ["a"], "routes": {"a":{}}}`,
+		"zero cooldown":     `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "cooldown_seconds": 0}`,
+		"string timeout":    `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "probe_timeout": "15"}`,
+		"port too big":      `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "forwarder": {"port": 70000}}`,
+		"port fractional":   `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "forwarder": {"port": 1080.5}}`,
+		"empty host":        `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "forwarder": {"host": ""}}`,
+		"numeric path":      `{"route_order": ["a"], "routes": {"a":{}}, "probe_urls": ["https://x.com"], "xcli_dir": 42}`,
+		"missing paths":     `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"]}`,
+		"empty xcli_dir":    `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": ""}`,
+		"forwarder empty":   `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x", "forwarder": {}}`,
+		"forwarder nohost":  `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x", "forwarder": {"port": 1080}}`,
+		"unsupported route": `{"route_order": ["default","mars"], "routes": {"default":{},"mars":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x"}`,
+		"no default route":  `{"route_order": ["taiwan","ur"], "routes": {"taiwan":{},"ur":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x"}`,
 	}
 	for name, doc := range cases {
 		errs, _ := levels(ValidateConfig([]byte(doc)))
@@ -66,16 +72,16 @@ func TestValidateConfigErrors(t *testing.T) {
 }
 
 func TestValidateConfigWarns(t *testing.T) {
-	doc := `{"route_order": ["a"], "routes": {"a":{}, "extra":{}}, "probe_urls": ["https://x.com"],
-	         "candidate_path": "<PATH_TO_CANDIDATE>", "bogus_key": 1}`
+	doc := `{"route_order": ["default"], "routes": {"default":{}, "extra":{}}, "probe_urls": ["https://x.com"],
+	         "candidate_path": "<PATH_TO_CANDIDATE>", "xcli_dir": "/srv/x-cli", "bogus_key": 1}`
 	issues := ValidateConfig([]byte(doc))
 	errs, warns := levels(issues)
 	if errs != 0 {
 		t.Fatalf("expected warns only, got %v", issues)
 	}
-	// extra route + placeholder + unknown key + 4 missing numbers + missing xcli_dir
-	if warns != 8 {
-		t.Fatalf("warns = %d, want 8: %v", warns, issues)
+	// extra route + placeholder + unknown key + 4 missing numbers
+	if warns != 7 {
+		t.Fatalf("warns = %d, want 7: %v", warns, issues)
 	}
 	for _, is := range issues {
 		if strings.Contains(is.Msg, "<PATH") {
