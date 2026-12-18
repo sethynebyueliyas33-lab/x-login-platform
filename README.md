@@ -220,6 +220,20 @@ Not yet verified (see [`docs/RECOVERY.md`](docs/RECOVERY.md)): full
 machine reboot persistence, first real Articles publish end to end,
 true all-routes-down, backup-candidate expiry window.
 
+## How to play X: exposure playbook
+
+Keeping the login alive is half the job; the other half is whether anyone
+sees the posts. [`docs/EXPOSURE-PLAYBOOK.md`](docs/EXPOSURE-PLAYBOOK.md)
+is the measured playbook from 2026-12-11 to 2026-12-18 of real posting:
+50+ posts/day without quality collapse (mix inversion, not niche stacking),
+~800 replies/24h and ~250k total daily impressions including replies as
+reference directions — not quotas — first line = result/conflict, wash the
+structure not the sentence, real screenshots only (no AI images), links in
+the middle never piled at the tail, judge slow burners at 24h not 1h, and
+when suspected of being AI: like only, never reply. Includes the 24-hour
+post-mortem table of six borrowed-format posts (661 / 357 / 393 / 186 /
+855 / 372 views) and what each one proved.
+
 ## Security
 
 - This repo contains **no credentials, no session tokens, no real IP
