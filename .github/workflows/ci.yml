@@ -56,7 +56,7 @@ jobs:
 
       - name: Go vet + unit tests (all modules)
         run: |
-          for d in egress/forwarder-go egress/failover-decide-go scripts/keepalive-decide-go config/config-check-go; do
+          for d in egress/forwarder-go egress/failover-decide-go scripts/keepalive-decide-go config/config-check-go browser/page-decide-go; do
             echo "== $d"
             (cd "$d" && go vet ./... && go test ./... && go build -o /tmp/"$(basename "$d")" .)
           done
