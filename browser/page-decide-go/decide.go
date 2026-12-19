@@ -115,18 +115,35 @@ func HoverPoint(chart Box, frac float64) (x, y float64) {
 	return chart.X + chart.W*frac, chart.Y + chart.H*0.45
 }
 
+// parseFiniteFloat is strconv.ParseFloat plus a finiteness check:
+// ParseFloat accepts "NaN" and "+Inf", which would silently poison
+// chart picking (an Inf-y box always wins, a NaN legend disables the
+// legend branch) and hover coordinates. Geometry from the page is
+// always finite, so non-finite input is a usage error.
+func parseFiniteFloat(s string) (float64, error) {
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, err
+	}
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, fmt.Errorf("non-finite number %q", s)
+	}
+	return v, nil
+}
+
 // ParseFracs mirrors CHART_DAY_FRACS parsing ("posts,replies"): extra
 // fields are ignored, as in Python; missing or non-numeric fields are
-// an error instead of an IndexError/ValueError crash.
+// an error instead of an IndexError/ValueError crash. Non-finite
+// fields (Python float() would accept "nan"/"inf") are rejected too.
 func ParseFracs(s string) (posts, replies float64, err error) {
 	parts := strings.Split(s, ",")
 	if len(parts) < 2 {
 		return 0, 0, errors.New("want \"posts_frac,replies_frac\"")
 	}
-	if posts, err = strconv.ParseFloat(strings.TrimSpace(parts[0]), 64); err != nil {
+	if posts, err = parseFiniteFloat(strings.TrimSpace(parts[0])); err != nil {
 		return 0, 0, err
 	}
-	if replies, err = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64); err != nil {
+	if replies, err = parseFiniteFloat(strings.TrimSpace(parts[1])); err != nil {
 		return 0, 0, err
 	}
 	return posts, replies, nil
@@ -251,13 +268,30 @@ func usage() {
 	os.Exit(2)
 }
 
+// maxStdinBytes caps stdin for the smoke-checks/tooltip/env-keys
+// subcommands. Real inputs are a page body, a tooltip, or an env
+// file — all far below this — so anything bigger is a wiring mistake
+// and must fail closed instead of being swallowed whole.
+const maxStdinBytes = 16 << 20
+
+func readStdinFrom(r io.Reader) (string, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxStdinBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) > maxStdinBytes {
+		return "", fmt.Errorf("stdin exceeds %d bytes", maxStdinBytes)
+	}
+	return string(data), nil
+}
+
 func readStdin() string {
-	data, err := io.ReadAll(os.Stdin)
+	s, err := readStdinFrom(os.Stdin)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	return string(data)
+	return s
 }
 
 func main() {
@@ -294,8 +328,8 @@ func main() {
 			if len(xy) != 2 {
 				usage()
 			}
-			lx, err1 := strconv.ParseFloat(xy[0], 64)
-			ly, err2 := strconv.ParseFloat(xy[1], 64)
+			lx, err1 := parseFiniteFloat(xy[0])
+			ly, err2 := parseFiniteFloat(xy[1])
 			if err1 != nil || err2 != nil {
 				usage()
 			}
@@ -310,8 +344,8 @@ func main() {
 			var b Box
 			vals := []*float64{&b.X, &b.Y, &b.W, &b.H}
 			for i, s := range f {
-				v, err := strconv.ParseFloat(s, 64)
-				if err != nil || math.IsNaN(v) {
+				v, err := parseFiniteFloat(s)
+				if err != nil {
 					usage()
 				}
 				*vals[i] = v
@@ -350,7 +384,7 @@ func main() {
 		}
 		var v [5]float64
 		for i, s := range args[1:] {
-			f, err := strconv.ParseFloat(s, 64)
+			f, err := parseFiniteFloat(s)
 			if err != nil {
 				usage()
 			}

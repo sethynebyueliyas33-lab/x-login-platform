@@ -41,6 +41,10 @@ Deliberate differences (hardening, Python unchanged):
   Unicode digits, which the zh-TW tooltip does not render.
 - `ParseFracs` returns an error instead of crashing on a missing or
   non-numeric field.
+- Non-finite geometry (`NaN`/`±Inf` in `chart`/`hover` args or
+  fracs) is a usage error (exit 2): an Inf-y box would always win
+  chart picking and a NaN legend would silently disable the legend
+  branch. Stdin subcommands cap input at 16 MiB, exit 2 over it.
 
 ## CLI
 
@@ -61,6 +65,5 @@ go vet ./...
 go test ./...
 ```
 
-Note: CI's Go step lists modules explicitly; adding
-`browser/page-decide-go` there needs a workflow edit, which the
-GitHub App token cannot push — do it from the web UI.
+CI's Go step lists modules explicitly and includes
+`browser/page-decide-go` (vet + test + build on every push/PR).

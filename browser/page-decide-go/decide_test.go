@@ -3,6 +3,7 @@ package main
 import (
 	"reflect"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -182,5 +183,35 @@ func TestShouldCaptureAPI(t *testing.T) {
 	}
 	if !IsLocalScheme("local") || IsLocalScheme("socks5") || IsLocalScheme("") {
 		t.Error("IsLocalScheme mismatch")
+	}
+}
+
+func TestParseFiniteFloatAndFracsRejectNonFinite(t *testing.T) {
+	for _, s := range []string{"NaN", "nan", "+Inf", "-Inf", "Infinity"} {
+		if _, err := parseFiniteFloat(s); err == nil {
+			t.Errorf("parseFiniteFloat(%q): want error", s)
+		}
+		if _, _, err := ParseFracs(s + ",0.5"); err == nil {
+			t.Errorf("ParseFracs(%q,0.5): want error", s)
+		}
+		if _, _, err := ParseFracs("0.5," + s); err == nil {
+			t.Errorf("ParseFracs(0.5,%q): want error", s)
+		}
+	}
+	if v, err := parseFiniteFloat("-1.5e3"); err != nil || v != -1500 {
+		t.Errorf("parseFiniteFloat(-1.5e3) = %v,%v", v, err)
+	}
+}
+
+func TestReadStdinCap(t *testing.T) {
+	if s, err := readStdinFrom(strings.NewReader("hello")); err != nil || s != "hello" {
+		t.Errorf("small stdin = %q,%v", s, err)
+	}
+	atCap := strings.Repeat("a", maxStdinBytes)
+	if s, err := readStdinFrom(strings.NewReader(atCap)); err != nil || len(s) != maxStdinBytes {
+		t.Errorf("at-cap stdin len=%d err=%v", len(s), err)
+	}
+	if _, err := readStdinFrom(strings.NewReader(atCap + "a")); err == nil {
+		t.Error("over-cap stdin: want error")
 	}
 }
