@@ -224,7 +224,7 @@ true all-routes-down, backup-candidate expiry window.
 
 Keeping the login alive is half the job; the other half is whether anyone
 sees the posts. [`docs/EXPOSURE-PLAYBOOK.md`](docs/EXPOSURE-PLAYBOOK.md)
-is the measured playbook from 2026-12-11 to 2026-12-18 of real posting:
+is the measured playbook from 2026-12-11 to 2026-12-19 of real posting:
 50+ posts/day without quality collapse (mix inversion, not niche stacking),
 ~800 replies/24h and ~250k total daily impressions including replies as
 reference directions — not quotas — first line = result/conflict, wash the
@@ -232,7 +232,14 @@ structure not the sentence, real screenshots only (no AI images), links in
 the middle never piled at the tail, judge slow burners at 24h not 1h, and
 when suspected of being AI: like only, never reply. Includes the 24-hour
 post-mortem table of six borrowed-format posts (661 / 357 / 393 / 186 /
-855 / 372 views) and what each one proved.
+855 / 372 views) and what each one proved. Section 10 (2026-12-18 evening
+to 12-19) supersedes earlier volume guidance: a 150-views-in-1h gate
+before releasing the next post, schedule-first for every post, timeliness
+classes for scheduled posts (news within 24h, never beyond 48h), Beijing
+08:00/20:00 peak windows, full-bleed 3840x4800 images, yellow-face-only
+emoji, an AI-tone gate under 40%, an echo gate against paraphrase replies,
+like+repost+reply together, and hourly sweeps of unreplied comments under
+own posts.
 
 ## Security
 
