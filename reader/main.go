@@ -38,12 +38,22 @@ type Post struct {
 var idRe = regexp.MustCompile(`(?:status/)?(\d{10,25})`)
 
 func parseID(arg string) (string, error) {
-	m := idRe.FindStringSubmatch(strings.TrimSpace(arg))
-	if m == nil {
+	s := strings.TrimSpace(arg)
+	loc := idRe.FindStringSubmatchIndex(s)
+	if loc == nil {
 		return "", fmt.Errorf("no post id in %q", arg)
 	}
-	return m[1], nil
+	// A digit run longer than 25 would match its first 25 digits and
+	// silently read the wrong post; reject instead of truncating.
+	if end := loc[3]; end < len(s) && s[end] >= '0' && s[end] <= '9' {
+		return "", fmt.Errorf("post id too long in %q", arg)
+	}
+	return s[loc[2]:loc[3]], nil
 }
+
+// maxBodyBytes caps a mirror API response; a post JSON is a few KB,
+// so 4MiB is generous headroom, not a truncation point.
+const maxBodyBytes = 4 << 20
 
 type fetcher func(client *http.Client, id string) (*Post, error)
 
@@ -56,9 +66,12 @@ func getJSON(client *http.Client, url string, out any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
 	if err != nil {
 		return err
+	}
+	if len(body) > maxBodyBytes {
+		return fmt.Errorf("%s: response exceeds %d bytes", url, maxBodyBytes)
 	}
 	return json.Unmarshal(body, out)
 }
