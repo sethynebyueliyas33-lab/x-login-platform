@@ -35,20 +35,32 @@ type Post struct {
 	Source string `json:"source"`
 }
 
-var idRe = regexp.MustCompile(`(?:status/)?(\d{10,25})`)
+var (
+	statusIDRe = regexp.MustCompile(`status/(\d{10,25})`)
+	bareIDRe   = regexp.MustCompile(`^\d{10,25}$`)
+)
 
+// parseID accepts a status URL or a bare id, nothing else. The old
+// "first 10-25 digit run anywhere" rule would read the wrong post
+// from a URL carrying some other long number before the status id
+// (a user id in a profile URL, a timestamp in a share link).
 func parseID(arg string) (string, error) {
 	s := strings.TrimSpace(arg)
-	loc := idRe.FindStringSubmatchIndex(s)
-	if loc == nil {
-		return "", fmt.Errorf("no post id in %q", arg)
+	if loc := statusIDRe.FindStringSubmatchIndex(s); loc != nil {
+		// A digit run longer than 25 would match its first 25 digits
+		// and silently read the wrong post; reject, don't truncate.
+		if end := loc[3]; end < len(s) && s[end] >= '0' && s[end] <= '9' {
+			return "", fmt.Errorf("post id too long in %q", arg)
+		}
+		return s[loc[2]:loc[3]], nil
 	}
-	// A digit run longer than 25 would match its first 25 digits and
-	// silently read the wrong post; reject instead of truncating.
-	if end := loc[3]; end < len(s) && s[end] >= '0' && s[end] <= '9' {
-		return "", fmt.Errorf("post id too long in %q", arg)
+	if bareIDRe.MatchString(s) {
+		return s, nil
 	}
-	return s[loc[2]:loc[3]], nil
+	if strings.Contains(s, "status/") {
+		return "", fmt.Errorf("post id too long or too short in %q", arg)
+	}
+	return "", fmt.Errorf("no post id in %q", arg)
 }
 
 // maxBodyBytes caps a mirror API response; a post JSON is a few KB,
