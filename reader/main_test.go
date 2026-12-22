@@ -68,3 +68,31 @@ func TestChainAllFail(t *testing.T) {
 		t.Fatalf("post = %+v, errs = %v; want nil post, 3 errors", post, errs)
 	}
 }
+
+func TestParseIDRejectsOverlongDigitRun(t *testing.T) {
+	for _, in := range []string{
+		"12345678901234567890123456", // 26 digits: must not truncate to 25
+		"https://x.com/i/status/12345678901234567890123456",
+	} {
+		if got, err := parseID(in); err == nil {
+			t.Errorf("parseID(%q) = %q, want error", in, got)
+		}
+	}
+	if got, err := parseID("1234567890123456789012345"); err != nil || len(got) != 25 {
+		t.Errorf("25-digit id = %q, %v; want accepted", got, err)
+	}
+}
+
+func TestGetJSONRejectsOversizeBody(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"text":"`+strings.Repeat("a", maxBodyBytes)+`"}`)
+	}))
+	defer srv.Close()
+	var out struct {
+		Text string `json:"text"`
+	}
+	err := getJSON(srv.Client(), srv.URL, &out)
+	if err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("oversize body err = %v, want exceeds-cap error", err)
+	}
+}
