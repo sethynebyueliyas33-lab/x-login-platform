@@ -96,3 +96,21 @@ func TestGetJSONRejectsOversizeBody(t *testing.T) {
 		t.Fatalf("oversize body err = %v, want exceeds-cap error", err)
 	}
 }
+
+func TestParseIDRejectsForeignDigitRuns(t *testing.T) {
+	// A long number that is not the status id must not be read as one.
+	for _, in := range []string{
+		"https://x.com/i/user/1234567890123456789",
+		"see 1234567890123456789 for details",
+		"123456789", // 9 digits: too short for a post id
+	} {
+		if got, err := parseID(in); err == nil {
+			t.Errorf("parseID(%q) = %q, want error", in, got)
+		}
+	}
+	// The status id wins even when another long number precedes it.
+	got, err := parseID("https://x.com/i/user/1234567890123456789/status/2132469842816966902")
+	if err != nil || got != "2132469842816966902" {
+		t.Errorf("status id after user id = %q, %v", got, err)
+	}
+}
