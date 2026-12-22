@@ -307,3 +307,55 @@ func TestProbeOK(t *testing.T) {
 		})
 	}
 }
+
+func TestCSV(t *testing.T) {
+	tests := []struct {
+		in   string
+		want []string
+	}{
+		{in: "", want: nil},
+		{in: ",", want: nil},
+		{in: ",,", want: nil},
+		{in: "a", want: []string{"a"}},
+		{in: "a,b", want: []string{"a", "b"}},
+		{in: "a,,b", want: []string{"a", "b"}},
+		{in: ",a,", want: []string{"a"}},
+	}
+	for _, tc := range tests {
+		if got := csv(tc.in); !slices.Equal(got, tc.want) {
+			t.Errorf("csv(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestRunCLI(t *testing.T) {
+	tests := []struct {
+		args []string
+		want int
+	}{
+		{args: nil, want: 2},
+		{args: []string{"bogus"}, want: 2},
+		// No checks collected must not read as healthy.
+		{args: []string{"health"}, want: 2},
+		{args: []string{"health", "pass", "pass"}, want: 0},
+		{args: []string{"health", "pass", "fail"}, want: 1},
+		{args: []string{"health", "maybe"}, want: 2},
+		// Empty csv entries are not files: no blank complete pair.
+		{args: []string{"pair", ",", ","}, want: 1},
+		{args: []string{"pair", "", "state.json"}, want: 1},
+		{args: []string{"pair", "cookies.json", "state.json"}, want: 0},
+		{args: []string{"probe"}, want: 1},
+		{args: []string{"probe", "200", "200"}, want: 0},
+		{args: []string{"probe", "200", "403"}, want: 1},
+		{args: []string{"validate", "1", "10", "1"}, want: 0},
+		{args: []string{"validate", "0", "10", "1"}, want: 1},
+		{args: []string{"validate", "2", "10", "1"}, want: 2},
+		{args: []string{"prune", "-1", "a"}, want: 2},
+		{args: []string{"prune", "1", "a", "b"}, want: 0},
+	}
+	for _, tc := range tests {
+		if got := run(tc.args); got != tc.want {
+			t.Errorf("run(%v) = %d, want %d", tc.args, got, tc.want)
+		}
+	}
+}

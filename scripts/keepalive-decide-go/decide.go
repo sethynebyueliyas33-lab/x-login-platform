@@ -102,79 +102,97 @@ func ProbeOK(codes ...int) bool {
 //	keepalive-decide probe <http-codes...>
 //
 // Exit codes: 0 = positive verdict, 1 = negative verdict, 2 = usage.
-func usage() {
+func usage() int {
 	fmt.Fprintln(os.Stderr, "usage: keepalive-decide validate|prune|pair|health|probe ...")
-	os.Exit(2)
+	return 2
 }
 
-func bit(s string) bool {
-	if s == "1" {
-		return true
+func bit(s string) (bool, bool) {
+	switch s {
+	case "1":
+		return true, true
+	case "0":
+		return false, true
 	}
-	if s == "0" {
-		return false
-	}
-	usage()
-	return false
+	return false, false
 }
 
+// csv splits a comma list, dropping empty entries: "," or "a,,b"
+// must not count as present files (pair "," "," used to report a
+// complete blank pair and exit 0).
 func csv(s string) []string {
 	if s == "" {
 		return nil
 	}
-	return strings.Split(s, ",")
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
-func main() {
-	args := os.Args[1:]
+func run(args []string) int {
 	if len(args) == 0 {
-		usage()
+		return usage()
 	}
 	switch args[0] {
 	case "validate":
 		if len(args) != 4 {
-			usage()
+			return usage()
 		}
+		exists, ok1 := bit(args[1])
+		validJSON, ok2 := bit(args[3])
 		size, err := strconv.ParseInt(args[2], 10, 64)
-		if err != nil {
-			usage()
+		if !ok1 || !ok2 || err != nil {
+			return usage()
 		}
-		v := ValidateState(bit(args[1]), size, bit(args[3]))
+		v := ValidateState(exists, size, validJSON)
 		fmt.Println(v)
 		if !ShouldBackup(v) {
-			os.Exit(1)
+			return 1
 		}
+		return 0
 	case "prune":
 		if len(args) < 2 {
-			usage()
+			return usage()
 		}
 		keep, err := strconv.Atoi(args[1])
 		if err != nil {
-			usage()
+			return usage()
 		}
 		del, err := PrunePlan(args[2:], keep)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(2)
+			return 2
 		}
 		for _, name := range del {
 			fmt.Println(name)
 		}
+		return 0
 	case "pair":
 		if len(args) != 3 {
-			usage()
+			return usage()
 		}
 		c, st, ok := NewestPair(csv(args[1]), csv(args[2]))
 		if !ok {
 			fmt.Println("incomplete")
-			os.Exit(1)
+			return 1
 		}
 		fmt.Println(c, st)
+		return 0
 	case "health":
+		// No checks is a usage error, not "all green": a caller
+		// that failed to collect checks must not read as healthy
+		// (probe with no codes already fails the same way).
+		if len(args) < 2 {
+			return usage()
+		}
 		checks := make([]bool, 0, len(args)-1)
 		for _, a := range args[1:] {
 			if a != "pass" && a != "fail" {
-				usage()
+				return usage()
 			}
 			checks = append(checks, a == "pass")
 		}
@@ -184,23 +202,27 @@ func main() {
 		} else {
 			fmt.Println("problems found")
 		}
-		os.Exit(code)
+		return code
 	case "probe":
 		codes := make([]int, 0, len(args)-1)
 		for _, a := range args[1:] {
 			n, err := strconv.Atoi(a)
 			if err != nil {
-				usage()
+				return usage()
 			}
 			codes = append(codes, n)
 		}
 		if ProbeOK(codes...) {
 			fmt.Println("ok")
-		} else {
-			fmt.Println("fail")
-			os.Exit(1)
+			return 0
 		}
+		fmt.Println("fail")
+		return 1
 	default:
-		usage()
+		return usage()
 	}
+}
+
+func main() {
+	os.Exit(run(os.Args[1:]))
 }
