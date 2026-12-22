@@ -40,3 +40,12 @@ egress/forwarder-go/forwarder-go
 
 # OS
 .DS_Store
+
+# credential-shaped filenames anywhere (defense in depth)
+**/cookie.json
+**/session.json
+**/auth.json
+**/token.json
+**/secret.json
+**/credentials.json
+**/x-cookies.json

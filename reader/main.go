@@ -1,0 +1,156 @@
+// Command reader reads a public X post without any login session.
+//
+// Why this exists in a login platform: reads are the bulk of traffic, and
+// every read through the logged-in session spends account risk (rate
+// limits, 226/344 flags) and dies with the egress. Public mirror APIs
+// serve the same post with no cookies at all, so the login session is
+// reserved for what only it can do: posting, replies, analytics.
+//
+// Fallback chain (first success wins):
+//  1. FxTwitter  api.fxtwitter.com/status/<id>
+//  2. VxTwitter  api.vxtwitter.com/Twitter/status/<id>
+//  3. oEmbed     publish.twitter.com/oembed?url=... (text only, last resort)
+//
+// No credentials are read, sent, or stored. Exit code is non-zero only
+// when every source fails, so callers can fall back to the login route.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type Post struct {
+	ID     string `json:"id"`
+	Author string `json:"author"`
+	Text   string `json:"text"`
+	Likes  int    `json:"likes,omitempty"`
+	Views  int    `json:"views,omitempty"`
+	Source string `json:"source"`
+}
+
+var idRe = regexp.MustCompile(`(?:status/)?(\d{10,25})`)
+
+func parseID(arg string) (string, error) {
+	m := idRe.FindStringSubmatch(strings.TrimSpace(arg))
+	if m == nil {
+		return "", fmt.Errorf("no post id in %q", arg)
+	}
+	return m[1], nil
+}
+
+type fetcher func(client *http.Client, id string) (*Post, error)
+
+func getJSON(client *http.Client, url string, out any) error {
+	resp, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, out)
+}
+
+func fromFx(client *http.Client, id string) (*Post, error) {
+	var r struct {
+		Code  int `json:"code"`
+		Tweet struct {
+			Text   string `json:"text"`
+			Likes  int    `json:"likes"`
+			Views  int    `json:"views"`
+			Author struct {
+				ScreenName string `json:"screen_name"`
+			} `json:"author"`
+		} `json:"tweet"`
+	}
+	if err := getJSON(client, "https://api.fxtwitter.com/status/"+id, &r); err != nil {
+		return nil, err
+	}
+	if r.Code != 200 || r.Tweet.Text == "" {
+		return nil, fmt.Errorf("fxtwitter: code %d, empty text", r.Code)
+	}
+	return &Post{ID: id, Author: r.Tweet.Author.ScreenName, Text: r.Tweet.Text,
+		Likes: r.Tweet.Likes, Views: r.Tweet.Views, Source: "fxtwitter"}, nil
+}
+
+func fromVx(client *http.Client, id string) (*Post, error) {
+	var r struct {
+		Text           string `json:"text"`
+		Likes          int    `json:"likes"`
+		UserScreenName string `json:"user_screen_name"`
+	}
+	if err := getJSON(client, "https://api.vxtwitter.com/Twitter/status/"+id, &r); err != nil {
+		return nil, err
+	}
+	if r.Text == "" {
+		return nil, fmt.Errorf("vxtwitter: empty text")
+	}
+	return &Post{ID: id, Author: r.UserScreenName, Text: r.Text,
+		Likes: r.Likes, Source: "vxtwitter"}, nil
+}
+
+func fromOEmbed(client *http.Client, id string) (*Post, error) {
+	var r struct {
+		AuthorName string `json:"author_name"`
+		HTML       string `json:"html"`
+	}
+	url := "https://publish.twitter.com/oembed?omit_script=true&url=https://twitter.com/i/status/" + id
+	if err := getJSON(client, url, &r); err != nil {
+		return nil, err
+	}
+	text := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(r.HTML, " ")
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return nil, fmt.Errorf("oembed: empty text")
+	}
+	return &Post{ID: id, Author: r.AuthorName, Text: text, Source: "oembed"}, nil
+}
+
+var chain = []fetcher{fromFx, fromVx, fromOEmbed}
+
+func read(client *http.Client, id string) (*Post, []error) {
+	var errs []error
+	for _, f := range chain {
+		p, err := f(client, id)
+		if err == nil {
+			return p, errs
+		}
+		errs = append(errs, err)
+	}
+	return nil, errs
+}
+
+func main() {
+	if len(os.Args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: reader <post-url-or-id>")
+		os.Exit(2)
+	}
+	id, err := parseID(os.Args[1])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	post, errs := read(client, id)
+	if post == nil {
+		for _, e := range errs {
+			fmt.Fprintln(os.Stderr, "source failed:", e)
+		}
+		fmt.Fprintln(os.Stderr, "all no-login sources failed; fall back to the login route")
+		os.Exit(1)
+	}
+	out, _ := json.MarshalIndent(post, "", "  ")
+	fmt.Println(string(out))
+}
