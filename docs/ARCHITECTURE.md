@@ -47,6 +47,10 @@ again. The login platform exists so the second outage repairs itself.
   browser side (fixed route, does NOT follow failover):
   browser/smoke_x_articles.py ──► headful Chromium ──► 127.0.0.1:1080
   browser/read_analytics_hover.py ──► account analytics page, hover tooltips
+
+  no-login reads (no session, no egress dependency):
+  reader/ ──► public mirror APIs (FxTwitter → VxTwitter → oEmbed);
+              login session is spent only when every mirror fails
 ```
 
 ## Why the forwarder exists

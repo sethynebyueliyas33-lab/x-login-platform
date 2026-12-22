@@ -181,6 +181,9 @@ egress/
                            stays deployed until the Go one has soaked)
   socks5-forwarder.service systemd unit template (__INSTALL_DIR__ filled at install)
   install-service.sh       install / reinstall the service (root, idempotent)
+reader/
+  main.go                  no-login public post reader (mirror fallback
+                           chain; see reader/README.md)
 browser/
   smoke_x_articles.py      verify-only Articles composer check (headful Chromium)
   read_analytics_hover.py  read Posts/Replies from chart hover tooltips (read-only)
