@@ -167,3 +167,24 @@ func TestChainFallsThroughToOEmbed(t *testing.T) {
 		t.Fatalf("want 2 recorded failures before success, got %v", errs)
 	}
 }
+
+func TestParseIDStatusSegmentBoundary(t *testing.T) {
+	// "status" must be a whole path segment: a segment that merely
+	// ends in "status" (xstatus, mystatus) is not a post permalink.
+	for _, in := range []string{
+		"https://x.com/foo/xstatus/1234567890123",
+		"https://x.com/mystatus/1234567890123",
+	} {
+		if got, err := parseID(in); err == nil {
+			t.Errorf("parseID(%q) = %q, want error", in, got)
+		}
+	}
+	// A trailing-dot FQDN is the same host (browsers accept x.com.).
+	if got, err := parseID("https://x.com.:443/i/status/1234567890123"); err != nil || got != "1234567890123" {
+		t.Errorf("trailing-dot host = %q, %v; want id accepted", got, err)
+	}
+	// ...but a trailing dot must not launder a lookalike host.
+	if got, err := parseID("https://x.com.evil.example./i/status/1234567890123"); err == nil {
+		t.Errorf("parseID lookalike trailing-dot = %q, want error", got)
+	}
+}
