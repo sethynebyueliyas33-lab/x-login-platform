@@ -37,8 +37,10 @@ type Post struct {
 	Source string `json:"source"`
 }
 
+// statusIDRe requires "status" as a whole path segment, so a
+// segment merely ending in it (xstatus/<id>) is not a permalink.
 var (
-	statusIDRe = regexp.MustCompile(`status/(\d{10,25})`)
+	statusIDRe = regexp.MustCompile(`(?:^|/)status/(\d{10,25})`)
 	bareIDRe   = regexp.MustCompile(`^\d{10,25}$`)
 )
 
@@ -57,6 +59,7 @@ func hostAllowed(host string) bool {
 	if i := strings.LastIndex(host, ":"); i >= 0 {
 		host = host[:i] // strip port
 	}
+	host = strings.TrimSuffix(host, ".") // x.com. is x.com
 	for _, prefix := range []string{"www.", "mobile.", "api."} {
 		host = strings.TrimPrefix(host, prefix)
 	}
