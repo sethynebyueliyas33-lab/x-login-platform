@@ -21,6 +21,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -41,12 +42,46 @@ var (
 	bareIDRe   = regexp.MustCompile(`^\d{10,25}$`)
 )
 
+// statusHosts are the hosts whose /status/<id> URLs name an X post:
+// X itself plus the two mirror front-ends this reader already trusts.
+// A /status/<id> path on any other host (a lookalike domain, a blog
+// permalink) must not be read as a post id.
+var statusHosts = map[string]bool{
+	"x.com": true, "twitter.com": true,
+	"fxtwitter.com": true, "vxtwitter.com": true,
+	"fixupx.com": true, "fixvx.com": true,
+}
+
+func hostAllowed(host string) bool {
+	host = strings.ToLower(host)
+	if i := strings.LastIndex(host, ":"); i >= 0 {
+		host = host[:i] // strip port
+	}
+	for _, prefix := range []string{"www.", "mobile.", "api."} {
+		host = strings.TrimPrefix(host, prefix)
+	}
+	return statusHosts[host]
+}
+
 // parseID accepts a status URL or a bare id, nothing else. The old
 // "first 10-25 digit run anywhere" rule would read the wrong post
 // from a URL carrying some other long number before the status id
-// (a user id in a profile URL, a timestamp in a share link).
+// (a user id in a profile URL, a timestamp in a share link). A URL
+// form must also sit on a known X/mirror host; scheme-less pastes
+// ("x.com/i/status/<id>") are accepted, foreign hosts are not.
 func parseID(arg string) (string, error) {
 	s := strings.TrimSpace(arg)
+	if strings.Contains(s, "/") {
+		raw := s
+		if !strings.Contains(raw, "://") {
+			raw = "https://" + raw
+		}
+		u, err := url.Parse(raw)
+		if err != nil || !hostAllowed(u.Host) {
+			return "", fmt.Errorf("not an X post URL: %q", arg)
+		}
+		s = u.Path
+	}
 	if loc := statusIDRe.FindStringSubmatchIndex(s); loc != nil {
 		// A digit run longer than 25 would match its first 25 digits
 		// and silently read the wrong post; reject, don't truncate.
