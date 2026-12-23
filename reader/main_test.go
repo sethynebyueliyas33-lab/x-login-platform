@@ -188,3 +188,29 @@ func TestParseIDStatusSegmentBoundary(t *testing.T) {
 		t.Errorf("parseID lookalike trailing-dot = %q, want error", got)
 	}
 }
+
+func TestParseIDSegmentSuffixAndScheme(t *testing.T) {
+	// The id must be the whole path segment: junk glued to the digits
+	// (letters, a dash suffix, a decimal point) is a different segment,
+	// not a permalink whose id can be read off the front.
+	for _, in := range []string{
+		"https://x.com/i/status/1234567890123abc",
+		"https://x.com/i/status/1234567890123-foo",
+		"https://x.com/i/status/1234567890123.5",
+		"ftp://x.com/i/status/1234567890123",
+	} {
+		if got, err := parseID(in); err == nil {
+			t.Errorf("parseID(%q) = %q, want error", in, got)
+		}
+	}
+	// Real permalink tails and protocol-relative pastes still work.
+	for in, want := range map[string]string{
+		"https://x.com/someone/status/1234567890123/photo/1": "1234567890123",
+		"https://x.com/someone/status/1234567890123/":        "1234567890123",
+		"//x.com/i/status/1234567890123":                     "1234567890123",
+	} {
+		if got, err := parseID(in); err != nil || got != want {
+			t.Errorf("parseID(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+}
