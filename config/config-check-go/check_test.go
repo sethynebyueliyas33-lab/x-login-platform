@@ -62,6 +62,9 @@ func TestValidateConfigErrors(t *testing.T) {
 		"forwarder nohost":  `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x", "forwarder": {"port": 1080}}`,
 		"unsupported route": `{"route_order": ["default","mars"], "routes": {"default":{},"mars":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x"}`,
 		"no default route":  `{"route_order": ["taiwan","ur"], "routes": {"taiwan":{},"ur":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x"}`,
+		"fractional strike": `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x", "fail_strike_to_switch": 0.5}`,
+		"fractional streak": `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x", "default_ok_streak_to_failback": 2.5}`,
+		"probe credentials": `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://user:pass@example.com/"], "candidate_path": "/c.json", "xcli_dir": "/x"}`,
 	}
 	for name, doc := range cases {
 		errs, _ := levels(ValidateConfig([]byte(doc)))
@@ -125,6 +128,15 @@ func TestEnvNeverLeaksValues(t *testing.T) {
 	for _, is := range issues {
 		if strings.Contains(is.Msg, "supersecret") || strings.Contains(is.Msg, "nope") {
 			t.Fatalf("value leaked: %v", is)
+		}
+	}
+}
+
+func TestProbeCredentialNeverLeaks(t *testing.T) {
+	doc := `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://user:supersecretvalue@example.com/"], "candidate_path": "/c.json", "xcli_dir": "/x"}`
+	for _, is := range ValidateConfig([]byte(doc)) {
+		if strings.Contains(is.Msg, "supersecret") || strings.Contains(is.Field, "supersecret") {
+			t.Fatalf("credential leaked: %v", is)
 		}
 	}
 }

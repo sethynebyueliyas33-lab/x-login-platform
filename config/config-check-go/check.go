@@ -8,6 +8,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -52,6 +53,13 @@ var knownKeys = map[string]bool{
 
 var positiveNumberKeys = []string{
 	"probe_timeout", "cooldown_seconds",
+}
+
+// Streak thresholds are compared against integer round counters
+// (fail_streak / default_ok_streak in failover-check.py), so a
+// fractional value like 0.5 silently means "switch on the first
+// strike" instead of the configured count. Require whole numbers.
+var positiveIntegerKeys = []string{
 	"fail_strike_to_switch", "default_ok_streak_to_failback",
 }
 
@@ -138,6 +146,11 @@ func ValidateConfig(data []byte) []Issue {
 			u, err := url.Parse(s)
 			if err != nil || u.Scheme != "https" || u.Host == "" {
 				issues = append(issues, errIssue("probe_urls", "entries must be https URLs with a host"))
+			} else if u.User != nil {
+				// Probe URLs are passed to curl as argv; embedded
+				// credentials would leak into the process list and
+				// logs. The value itself is never printed here.
+				issues = append(issues, errIssue("probe_urls", "entries must not embed credentials"))
 			}
 		}
 	}
@@ -151,6 +164,18 @@ func ValidateConfig(data []byte) []Issue {
 		n, isNum := v.(float64)
 		if !isNum || n <= 0 {
 			issues = append(issues, errIssue(k, "must be a positive number"))
+		}
+	}
+
+	for _, k := range positiveIntegerKeys {
+		v, present := root[k]
+		if !present {
+			issues = append(issues, warnIssue(k, "missing, default applies"))
+			continue
+		}
+		n, isNum := v.(float64)
+		if !isNum || n <= 0 || n != math.Trunc(n) {
+			issues = append(issues, errIssue(k, "must be a positive integer"))
 		}
 	}
 
