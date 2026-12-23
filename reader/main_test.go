@@ -35,6 +35,32 @@ func TestParseID(t *testing.T) {
 	}
 }
 
+func TestParseIDHostAllowlist(t *testing.T) {
+	for in, want := range map[string]string{
+		"x.com/i/status/1234567890123":                         "1234567890123",
+		"https://www.twitter.com/someone/status/1234567890123": "1234567890123",
+		"https://mobile.x.com/i/status/1234567890123":          "1234567890123",
+		"https://fxtwitter.com/someone/status/1234567890123":   "1234567890123",
+		"https://fixupx.com/someone/status/1234567890123":      "1234567890123",
+	} {
+		got, err := parseID(in)
+		if err != nil || got != want {
+			t.Errorf("parseID(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	// A /status/<id> path on a foreign or lookalike host is not a post.
+	for _, in := range []string{
+		"https://evil.example/status/1234567890123",
+		"https://x.com.evil.example/i/status/1234567890123",
+		"https://x.com@evil.example/i/status/1234567890123",
+		"blog.example/posts/status/1234567890123",
+	} {
+		if got, err := parseID(in); err == nil {
+			t.Errorf("parseID(%q) = %q, want error", in, got)
+		}
+	}
+}
+
 func TestChainFallsThroughToVx(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
