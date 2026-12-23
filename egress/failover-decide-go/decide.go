@@ -74,18 +74,29 @@ type Decision struct {
 }
 
 // Decide applies one round of failover rules. It never mutates its input.
+// Non-positive thresholds fall back to the Python defaults (2 strikes,
+// 3 ok rounds): a zero-value Input must not fail back to a down primary
+// (streak 0 >= threshold 0) or switch on the first jitter.
 func Decide(in Input) Decision {
+	if in.FailStrikeToSwitch <= 0 {
+		in.FailStrikeToSwitch = 2
+	}
+	if in.DefaultOkStreakToFailback <= 0 {
+		in.DefaultOkStreakToFailback = 3
+	}
 	failStreak := make(map[string]int, len(in.RouteOrder))
 	for _, route := range in.RouteOrder {
 		if in.Health[route] {
 			failStreak[route] = 0
 		} else {
-			failStreak[route] = in.FailStreak[route] + 1
+			// Clamp corrupt negative priors: they would otherwise
+			// delay a needed switch by that many rounds.
+			failStreak[route] = max(0, in.FailStreak[route]) + 1
 		}
 	}
 	defaultOkStreak := 0
 	if in.Health["default"] {
-		defaultOkStreak = in.DefaultOkStreak + 1
+		defaultOkStreak = max(0, in.DefaultOkStreak) + 1
 	}
 
 	d := Decision{

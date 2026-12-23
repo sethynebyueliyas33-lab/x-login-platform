@@ -143,3 +143,31 @@ func TestTimelineOutcome(t *testing.T) {
 		})
 	}
 }
+
+func TestDecideZeroThresholdsUseDefaults(t *testing.T) {
+	// Zero-value thresholds: no failback to a down primary.
+	in := base()
+	in.Current = "taiwan"
+	in.Health["default"] = false
+	in.FailStrikeToSwitch = 0
+	in.DefaultOkStreakToFailback = 0
+	if d := Decide(in); d.Action != ActionHealthy {
+		t.Fatalf("zero thresholds, primary down: got %s want %s", d.Action, ActionHealthy)
+	}
+	// And no switch on a single jitter.
+	in2 := base()
+	in2.Health["default"] = false
+	in2.FailStrikeToSwitch = -1
+	in2.DefaultOkStreakToFailback = -1
+	if d := Decide(in2); d.Action != ActionDegradedBelowThreshold {
+		t.Fatalf("negative thresholds, first failure: got %s want %s", d.Action, ActionDegradedBelowThreshold)
+	}
+	// Corrupt negative prior counters do not delay the switch.
+	in3 := base()
+	in3.Health["default"] = false
+	in3.FailStreak["default"] = -5
+	d3 := Decide(in3)
+	if d3.FailStreak["default"] != 1 {
+		t.Fatalf("negative prior streak: got %d want 1", d3.FailStreak["default"])
+	}
+}
