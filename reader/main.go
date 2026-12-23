@@ -37,10 +37,15 @@ type Post struct {
 	Source string `json:"source"`
 }
 
-// statusIDRe requires "status" as a whole path segment, so a
-// segment merely ending in it (xstatus/<id>) is not a permalink.
+// statusIDRe requires "status" and the id each to be a whole path
+// segment: a segment merely ending in "status" (xstatus/<id>) is not
+// a permalink, and junk glued to the digits (1234567890123abc,
+// ...-foo, ....5) is a different segment whose leading digits must
+// not be read as the id. A real tail (/photo/1, trailing slash)
+// still matches; an overlong digit run cannot match at any length,
+// so it is rejected rather than truncated.
 var (
-	statusIDRe = regexp.MustCompile(`(?:^|/)status/(\d{10,25})`)
+	statusIDRe = regexp.MustCompile(`(?:^|/)status/(\d{10,25})(?:/|$)`)
 	bareIDRe   = regexp.MustCompile(`^\d{10,25}$`)
 )
 
@@ -76,22 +81,21 @@ func parseID(arg string) (string, error) {
 	s := strings.TrimSpace(arg)
 	if strings.Contains(s, "/") {
 		raw := s
-		if !strings.Contains(raw, "://") {
+		switch {
+		case strings.HasPrefix(raw, "//"):
+			raw = "https:" + raw // protocol-relative paste
+		case !strings.Contains(raw, "://"):
 			raw = "https://" + raw
 		}
 		u, err := url.Parse(raw)
-		if err != nil || !hostAllowed(u.Host) {
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			!hostAllowed(u.Host) {
 			return "", fmt.Errorf("not an X post URL: %q", arg)
 		}
 		s = u.Path
 	}
-	if loc := statusIDRe.FindStringSubmatchIndex(s); loc != nil {
-		// A digit run longer than 25 would match its first 25 digits
-		// and silently read the wrong post; reject, don't truncate.
-		if end := loc[3]; end < len(s) && s[end] >= '0' && s[end] <= '9' {
-			return "", fmt.Errorf("post id too long in %q", arg)
-		}
-		return s[loc[2]:loc[3]], nil
+	if m := statusIDRe.FindStringSubmatch(s); m != nil {
+		return m[1], nil
 	}
 	if bareIDRe.MatchString(s) {
 		return s, nil
