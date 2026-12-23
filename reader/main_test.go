@@ -114,3 +114,30 @@ func TestParseIDRejectsForeignDigitRuns(t *testing.T) {
 		t.Errorf("status id after user id = %q, %v", got, err)
 	}
 }
+
+func TestOembedTextUnescapesEntities(t *testing.T) {
+	in := `<blockquote><p>fish &amp; chips &quot;quoted&quot; it&#39;s &lt;notatag&gt;&nbsp;end</p></blockquote>`
+	want := `fish & chips "quoted" it's <notatag> end`
+	if got := oembedText(in); got != want {
+		t.Errorf("oembedText(%q) = %q, want %q", in, got, want)
+	}
+}
+
+func TestChainFallsThroughToOEmbed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/oembed") {
+			fmt.Fprint(w, `{"author_name":"someone","html":"<p>a &amp; b</p>"}`)
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	client := &http.Client{Transport: rewriteTransport{srv.URL}}
+	post, errs := read(client, "2132469842816966902")
+	if post == nil || post.Source != "oembed" || post.Text != "a & b" {
+		t.Fatalf("post = %+v, errs = %v", post, errs)
+	}
+	if len(errs) != 2 {
+		t.Fatalf("want 2 recorded failures before success, got %v", errs)
+	}
+}

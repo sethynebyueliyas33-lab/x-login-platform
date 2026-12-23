@@ -18,6 +18,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"os"
@@ -126,6 +127,18 @@ func fromVx(client *http.Client, id string) (*Post, error) {
 		Likes: r.Likes, Source: "vxtwitter"}, nil
 }
 
+var htmlTagRe = regexp.MustCompile(`<[^>]+>`)
+
+// oembedText extracts plain text from oEmbed HTML. Tags are stripped
+// before unescaping so an escaped "&lt;tag&gt;" in the post body
+// survives as literal text, while real entities (&amp;, &quot;,
+// &#39;, &nbsp;) decode to the characters the author typed instead
+// of leaking markup into the output.
+func oembedText(s string) string {
+	text := html.UnescapeString(htmlTagRe.ReplaceAllString(s, " "))
+	return strings.Join(strings.Fields(text), " ")
+}
+
 func fromOEmbed(client *http.Client, id string) (*Post, error) {
 	var r struct {
 		AuthorName string `json:"author_name"`
@@ -135,8 +148,7 @@ func fromOEmbed(client *http.Client, id string) (*Post, error) {
 	if err := getJSON(client, url, &r); err != nil {
 		return nil, err
 	}
-	text := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(r.HTML, " ")
-	text = strings.Join(strings.Fields(text), " ")
+	text := oembedText(r.HTML)
 	if text == "" {
 		return nil, fmt.Errorf("oembed: empty text")
 	}
