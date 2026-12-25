@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -319,4 +320,79 @@ func TestServeBacksOffOnAcceptError(t *testing.T) {
 			t.Fatalf("delays %v, want %v", delays, want)
 		}
 	}
+}
+
+func TestLoadConfigRejectsOutOfRange(t *testing.T) {
+	base := map[string]string{
+		"PROXY_HOST": "proxy.example",
+		"PROXY_PORT": "8080",
+		"PROXY_USER": "alice",
+		"PROXY_PASS": "s3cret-value",
+	}
+	write := func(t *testing.T, over map[string]string) {
+		t.Helper()
+		env := map[string]string{}
+		for k, v := range base {
+			env[k] = v
+		}
+		for k, v := range over {
+			env[k] = v
+		}
+		var b strings.Builder
+		for _, k := range []string{"PROXY_HOST", "PROXY_PORT", "PROXY_USER", "PROXY_PASS"} {
+			b.WriteString(k + "=" + env[k] + "\n")
+		}
+		path := filepath.Join(t.TempDir(), ".proxy-env")
+		if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PROXY_ENV_FILE", path)
+		t.Setenv("LISTEN_HOST", "")
+		t.Setenv("LISTEN_PORT", "")
+	}
+	bad := []struct {
+		name string
+		over map[string]string
+	}{
+		{"proxy port zero", map[string]string{"PROXY_PORT": "0"}},
+		{"proxy port too big", map[string]string{"PROXY_PORT": "65536"}},
+		{"proxy port negative", map[string]string{"PROXY_PORT": "-1"}},
+		{"empty host", map[string]string{"PROXY_HOST": ""}},
+		{"empty user", map[string]string{"PROXY_USER": ""}},
+		{"empty pass", map[string]string{"PROXY_PASS": ""}},
+		{"user over 255 bytes", map[string]string{"PROXY_USER": strings.Repeat("u", 256)}},
+		{"pass over 255 bytes", map[string]string{"PROXY_PASS": strings.Repeat("p", 256)}},
+	}
+	for _, tc := range bad {
+		t.Run(tc.name, func(t *testing.T) {
+			write(t, tc.over)
+			_, err := loadConfig()
+			if err == nil {
+				t.Fatalf("loadConfig accepted %s", tc.name)
+			}
+			if strings.Contains(err.Error(), "s3cret-value") {
+				t.Fatalf("error leaks credential value: %v", err)
+			}
+		})
+	}
+	for _, lp := range []string{"0", "-1", "65536"} {
+		t.Run("listen port "+lp, func(t *testing.T) {
+			write(t, nil)
+			t.Setenv("LISTEN_PORT", lp)
+			if _, err := loadConfig(); err == nil {
+				t.Fatalf("loadConfig accepted LISTEN_PORT=%s", lp)
+			}
+		})
+	}
+	t.Run("boundary values ok", func(t *testing.T) {
+		write(t, map[string]string{
+			"PROXY_PORT": "65535",
+			"PROXY_USER": strings.Repeat("u", 255),
+			"PROXY_PASS": strings.Repeat("p", 255),
+		})
+		t.Setenv("LISTEN_PORT", "65535")
+		if _, err := loadConfig(); err != nil {
+			t.Fatalf("boundary config rejected: %v", err)
+		}
+	})
 }

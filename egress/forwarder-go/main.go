@@ -98,7 +98,34 @@ func loadConfig() (config, error) {
 			return config{}, fmt.Errorf("LISTEN_PORT: %w", err)
 		}
 	}
+	if err := cfg.validate(); err != nil {
+		return config{}, err
+	}
 	return cfg, nil
+}
+
+// validate fails fast on config that would otherwise break obscurely
+// at dial/listen time or corrupt the wire handshake: ports must be
+// 1..65535 (LISTEN_PORT=0 would silently bind an ephemeral port no
+// client can find), the upstream host must be set, and SOCKS5
+// user/pass are length-prefixed with one byte, so empty or >255-byte
+// credentials would truncate in byte(len(...)) and auth would fail
+// (or worse, authenticate as a different string) with no local clue.
+// Error messages name the field only, never the value.
+func (cfg config) validate() error {
+	switch {
+	case cfg.upHost == "":
+		return fmt.Errorf("PROXY_HOST is empty")
+	case cfg.upPort < 1 || cfg.upPort > 65535:
+		return fmt.Errorf("PROXY_PORT %d out of range 1..65535", cfg.upPort)
+	case cfg.listenPort < 1 || cfg.listenPort > 65535:
+		return fmt.Errorf("LISTEN_PORT %d out of range 1..65535", cfg.listenPort)
+	case len(cfg.upUser) == 0 || len(cfg.upUser) > 255:
+		return fmt.Errorf("PROXY_USER must be 1..255 bytes, got %d", len(cfg.upUser))
+	case len(cfg.upPass) == 0 || len(cfg.upPass) > 255:
+		return fmt.Errorf("PROXY_PASS must be 1..255 bytes, got %d", len(cfg.upPass))
+	}
+	return nil
 }
 
 func recvExact(c net.Conn, n int) ([]byte, error) {
