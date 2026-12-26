@@ -114,6 +114,13 @@ func TestValidateEnvIssues(t *testing.T) {
 		"malformed":    {"PROXY_HOST h\nPROXY_PORT=1\nPROXY_USER=u\nPROXY_PASS=p\n", 2, 0},
 		"placeholders": {"PROXY_HOST=<H>\nPROXY_PORT=<P>\nPROXY_USER=<U>\nPROXY_PASS=<PW>\n", 0, 4},
 		"duplicate":    {validEnv + "PROXY_HOST=other\n", 0, 1},
+		// RFC 1929 one-byte length prefix: 256 bytes cannot be
+		// sent, and forwarder-go refuses it at startup.
+		"pass too long": {"PROXY_HOST=h\nPROXY_PORT=1\nPROXY_USER=u\nPROXY_PASS=" + strings.Repeat("x", 256) + "\n", 1, 0},
+		"user too long": {"PROXY_HOST=h\nPROXY_PORT=1\nPROXY_USER=" + strings.Repeat("x", 256) + "\nPROXY_PASS=p\n", 1, 0},
+		// 128 two-byte runes = 256 bytes: byte length counts.
+		"pass 256 bytes": {"PROXY_HOST=h\nPROXY_PORT=1\nPROXY_USER=u\nPROXY_PASS=" + strings.Repeat("é", 128) + "\n", 1, 0},
+		"pass 255 bytes": {"PROXY_HOST=h\nPROXY_PORT=1\nPROXY_USER=u\nPROXY_PASS=" + strings.Repeat("x", 255) + "\n", 0, 0},
 	}
 	for name, tc := range cases {
 		errs, warns := levels(ValidateEnv([]byte(tc.doc)))

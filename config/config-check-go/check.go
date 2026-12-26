@@ -263,6 +263,16 @@ func ValidateEnv(data []byte) []Issue {
 			issues = append(issues, errIssue("PROXY_PORT", "must be an integer 1-65535"))
 		}
 	}
+	// SOCKS5 username/password authentication (RFC 1929) prefixes
+	// each credential with a one-byte length; forwarder-go rejects
+	// >255 bytes at startup, so a config that passes here must not
+	// carry one either. Byte length, not rune count. The value
+	// itself is never printed.
+	for _, k := range []string{"PROXY_USER", "PROXY_PASS"} {
+		if v, present := values[k]; present && !isPlaceholder(v) && len(v) > 255 {
+			issues = append(issues, errIssue(k, "must be at most 255 bytes"))
+		}
+	}
 	sortIssues(issues)
 	return issues
 }

@@ -30,7 +30,9 @@ Config (`*.json`):
 Env (`*env*`):
 
 - `PROXY_HOST` / `PROXY_PORT` / `PROXY_USER` / `PROXY_PASS` present
-  and non-empty; port integer 1–65535
+  and non-empty; port integer 1–65535; user/pass at most 255 bytes
+  (RFC 1929 one-byte length prefix, same limit forwarder-go enforces
+  at startup)
 - placeholders and duplicate keys warn; malformed lines error with
   the line number only
 
