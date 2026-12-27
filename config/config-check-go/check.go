@@ -151,6 +151,14 @@ func ValidateConfig(data []byte) []Issue {
 				// credentials would leak into the process list and
 				// logs. The value itself is never printed here.
 				issues = append(issues, errIssue("probe_urls", "entries must not embed credentials"))
+			} else if p := u.Port(); p != "" {
+				// url.Parse accepts any numeric port; curl rejects
+				// 0 and >65535, so such a probe would fail every
+				// round and read as a dead route instead of the
+				// config typo it is.
+				if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
+					issues = append(issues, errIssue("probe_urls", "entries must use a port 1-65535"))
+				}
 			}
 		}
 	}

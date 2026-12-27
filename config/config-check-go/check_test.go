@@ -15,7 +15,7 @@ const validConfig = `{
   "install_script": "/srv/platform/egress/install-service.sh",
   "log_path": "/srv/failover.log",
   "probe_timeout": 15,
-  "probe_urls": ["https://x.com/", "https://github.com"],
+  "probe_urls": ["https://x.com/", "https://github.com:443"],
   "route_order": ["default", "taiwan", "ur"],
   "routes": {"default": {}, "taiwan": {}, "ur": {}},
   "service_name": "socks5-forwarder.service",
@@ -65,6 +65,8 @@ func TestValidateConfigErrors(t *testing.T) {
 		"fractional strike": `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x", "fail_strike_to_switch": 0.5}`,
 		"fractional streak": `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://x.com"], "candidate_path": "/c.json", "xcli_dir": "/x", "default_ok_streak_to_failback": 2.5}`,
 		"probe credentials": `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://user:pass@example.com/"], "candidate_path": "/c.json", "xcli_dir": "/x"}`,
+		"probe port big":    `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://example.com:99999/"], "candidate_path": "/c.json", "xcli_dir": "/x"}`,
+		"probe port 0":      `{"route_order": ["default"], "routes": {"default":{}}, "probe_urls": ["https://example.com:0/"], "candidate_path": "/c.json", "xcli_dir": "/x"}`,
 	}
 	for name, doc := range cases {
 		errs, _ := levels(ValidateConfig([]byte(doc)))
