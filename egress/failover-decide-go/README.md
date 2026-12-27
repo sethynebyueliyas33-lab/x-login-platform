@@ -24,7 +24,9 @@ is a separate side-by-side-verified step.
 
 One deliberate difference: a route missing from the health map counts as
 down here, where Python would raise `KeyError`. The caller probes every
-route, so this only hardens bad input.
+route, so this only hardens bad input. A current route missing from
+`route_order` likewise still gets its fail streak counted, so it can
+switch away instead of reading below-threshold forever.
 
 ## Build / test
 

@@ -94,6 +94,18 @@ func Decide(in Input) Decision {
 			failStreak[route] = max(0, in.FailStreak[route]) + 1
 		}
 	}
+	// A current route missing from RouteOrder (renamed in config)
+	// still needs its streak counted: the loop above never creates
+	// its entry, so the failing branch read 0 and stayed
+	// degraded-below-threshold forever instead of switching to a
+	// healthy route.
+	if _, ok := failStreak[in.Current]; !ok && in.Current != "" {
+		if in.Health[in.Current] {
+			failStreak[in.Current] = 0
+		} else {
+			failStreak[in.Current] = max(0, in.FailStreak[in.Current]) + 1
+		}
+	}
 	defaultOkStreak := 0
 	if in.Health["default"] {
 		defaultOkStreak = max(0, in.DefaultOkStreak) + 1

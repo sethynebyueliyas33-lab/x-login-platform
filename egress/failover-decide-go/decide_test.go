@@ -70,6 +70,15 @@ func TestDecide(t *testing.T) {
 			in.Health = map[string]bool{"taiwan": true}
 			in.FailStreak["default"] = 1
 		}, ActionSwitch, "taiwan"},
+		// A current route dropped from RouteOrder (renamed in
+		// config) has no streak entry built by the order loop;
+		// without counting it, the verdict stayed
+		// degraded-below-threshold forever and never switched
+		// to a healthy route.
+		{"current route not in order still switches", func(in *Input) {
+			in.Current = "removed-route"
+			in.FailStreak["removed-route"] = 1
+		}, ActionSwitch, "default"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
