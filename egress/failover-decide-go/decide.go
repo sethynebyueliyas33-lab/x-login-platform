@@ -111,10 +111,17 @@ func Decide(in Input) Decision {
 		defaultOkStreak = max(0, in.DefaultOkStreak) + 1
 	}
 
+	// Any healthy route ends the all-down episode: clear the
+	// alert-once flag so the next episode alerts again instead of
+	// staying silent forever after one recovery.
+	anyHealthy := in.Health[in.Current]
+	for _, route := range in.RouteOrder {
+		anyHealthy = anyHealthy || in.Health[route]
+	}
 	d := Decision{
 		FailStreak:      failStreak,
 		DefaultOkStreak: defaultOkStreak,
-		AllDownReported: in.AllDownReported,
+		AllDownReported: in.AllDownReported && !anyHealthy,
 	}
 
 	// Current route healthy: only consider auto-failback to primary.

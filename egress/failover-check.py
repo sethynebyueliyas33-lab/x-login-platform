@@ -433,6 +433,10 @@ class Failover:
             state["default_ok_streak"] += 1
         else:
             state["default_ok_streak"] = 0
+        # Any healthy route ends the all-down episode: clear the
+        # alert-once flag so the next episode alerts again.
+        if any(health.values()):
+            state["all_down_reported"] = False
 
         # 3. Current route healthy: only consider auto-failback to primary.
         if health[current]:

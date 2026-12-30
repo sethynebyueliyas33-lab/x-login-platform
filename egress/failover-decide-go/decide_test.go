@@ -122,6 +122,23 @@ func TestDecideCountersAndPurity(t *testing.T) {
 	if d3 := Decide(in3); d3.Action != ActionAllDown || !d3.AllDownReported {
 		t.Fatalf("all-down flag not set: %+v", d3)
 	}
+
+	// Recovery clears the alert-once flag: otherwise a second
+	// all-down episode after a healthy round stays silent forever
+	// ("alerts once until recovery").
+	in4 := base()
+	in4.AllDownReported = true
+	d4 := Decide(in4)
+	if d4.Action != ActionHealthy || d4.AllDownReported {
+		t.Fatalf("recovery must clear all-down flag: %+v", d4)
+	}
+	in5 := base()
+	in5.Health = map[string]bool{"default": false, "taiwan": false, "ur": false}
+	in5.FailStreak["default"] = 1
+	in5.AllDownReported = d4.AllDownReported
+	if d5 := Decide(in5); d5.Action != ActionAllDown {
+		t.Fatalf("second all-down episode must alert again: %+v", d5)
+	}
 }
 
 func TestTimelineOutcome(t *testing.T) {
